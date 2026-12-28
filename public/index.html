@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>The Mafias</title>
+  <meta name="theme-color" content="#0b0e16" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #090b10;
+      color: #f4f1ea;
+      min-height: 100vh;
+    }
+    .font-noir { font-family: 'Playfair Display', Georgia, serif; }
+    .card {
+      background: #121622;
+      border: 1px solid rgba(212, 166, 74, 0.22);
+      border-radius: 20px;
+    }
+    .mafia-bg {
+      background: linear-gradient(180deg, #350910 0%, #170408 100%);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, #d4a64a, #b6832c);
+      color: #0b0d12;
+      font-weight: 800;
+    }
+    .btn-red {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: #fff;
+      font-weight: 700;
+    }
+    .btn-dark {
+      background: #1c2233;
+      color: #f4f1ea;
+      border: 1px solid rgba(255,255,255,0.12);
+      font-weight: 600;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .pop { animation: popIn 0.22s ease-out; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-md mx-auto min-h-screen px-4 py-5 flex flex-col gap-4">
+
+    <!-- Minimal Top Bar -->
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img src="assets/mafia.jpg" alt="The Mafias" class="w-9 h-9 rounded-xl object-cover border border-amber-500/40 shrink-0" />
+        <h1 class="font-noir text-xl font-extrabold text-amber-100 truncate">The Mafias</h1>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-voice" type="button" class="px-3 py-1.5 rounded-xl text-xs btn-dark">🔊 Voice ON</button>
+        <button id="btn-leave" type="button" class="hidden px-3 py-1.5 rounded-xl text-xs bg-rose-950 text-rose-200 border border-rose-700/60">Exit</button>
+      </div>
+    </header>
+
+    <!-- HOME SCREEN (Super Simple!) -->
+    <main id="view-home" class="flex-1 flex flex-col gap-4 pop">
+      <div class="relative rounded-3xl overflow-hidden border border-amber-500/25 shadow-2xl">
+        <img src="assets/hero.jpg" alt="The Mafias" class="w-full h-48 object-cover" />
+        <div class="absolute inset-0 bg-gradient-to-t from-[#090b10] via-[#090b10]/35 to-transparent"></div>
+        <div class="absolute bottom-3 left-4 right-4">
+          <p class="font-noir text-2xl font-extrabold text-white">The Mafias</p>
+          <p class="text-xs text-amber-200/85">Real players only · 4 to 10 players</p>
+        </div>
+      </div>
+
+      <div class="card p-4 flex flex-col gap-3">
+        <input id="inp-name" type="text" maxlength="18" placeholder="Your name (e.g. Ishaan)" class="w-full rounded-xl bg-slate-950 border border-amber-500/25 px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <button id="btn-create" type="button" class="btn-gold w-full py-3 rounded-xl text-sm">Create Room</button>
+        <div class="flex gap-2">
+          <input id="inp-code" type="text" maxlength="4" placeholder="CODE" class="w-24 rounded-xl bg-slate-950 border border-amber-500/25 px-3 py-3 text-sm font-bold text-center uppercase tracking-widest text-amber-200 placeholder-slate-600 focus:outline-none focus:border-amber-400" />
+          <button id="btn-join" type="button" class="btn-red flex-1 py-3 rounded-xl text-sm">Join Room</button>
+        </div>
+        <p id="mode-note" class="text-[11px] text-slate-400 text-center leading-relaxed pt-1">
+          Preview mode — tap below to see every phone screen &amp; hear the narrator voice.
+        </p>
+      </div>
+
+      <!-- Preview Buttons (Hidden automatically when connected to live server!) -->
+      <div id="preview-bar" class="card p-3.5 space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Preview Phone Screens</div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <button type="button" data-prev="popup" class="btn-dark py-2.5 rounded-xl">Role Pop-Up</button>
+          <button type="button" data-prev="sleep" class="btn-dark py-2.5 rounded-xl">Martian Sleep</button>
+          <button type="button" data-prev="mafia" class="btn-red py-2.5 rounded-xl">Mafia Red Chat</button>
+          <button type="button" data-prev="eye" class="btn-dark py-2.5 rounded-xl">Spiritual Eye Card</button>
+          <button type="button" data-prev="muted" class="btn-dark py-2.5 rounded-xl">Muted Screen</button>
+          <button type="button" data-prev="narrator" class="btn-gold py-2.5 rounded-xl">Test Narrator Voice</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- LOBBY SCREEN -->
+    <main id="view-lobby" class="hidden flex-1 flex flex-col gap-4 pop">
+      <div class="card p-5 text-center space-y-1">
+        <div class="text-[11px] uppercase tracking-widest text-amber-300">Room Code</div>
+        <div id="lobby-code" class="font-noir text-4xl font-extrabold tracking-[0.2em] text-white">----</div>
+        <button id="btn-copy" type="button" class="mt-1 px-3 py-1 rounded-lg text-xs btn-dark">Copy Code</button>
+      </div>
+
+      <div class="card p-4 flex-1 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between text-xs font-bold text-slate-300">
+          <span>Players (<span id="lobby-count">0</span> / 10)</span>
+          <span id="fz-rule-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">No Friend Zone (≤6)</span>
+        </div>
+        <div id="lobby-players" class="space-y-2"></div>
+      </div>
+
+      <button id="btn-start" type="button" class="btn-gold w-full py-3.5 rounded-2xl text-sm">Start Game</button>
+    </main>
+
+    <!-- LIVE GAME SCREEN -->
+    <main id="view-game" class="hidden flex-1 flex flex-col gap-3 pop">
+      <!-- Narrator Banner -->
+      <div class="card px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <p id="narrator-text" class="text-xs font-semibold text-amber-200 leading-snug flex-1">Waiting for narrator...</p>
+        <button id="btn-repeat" type="button" class="px-2.5 py-1 rounded-lg text-[11px] btn-dark shrink-0">🔊</button>
+      </div>
+
+      <!-- Phase + My Role Pill -->
+      <div class="flex items-center justify-between text-xs font-bold px-1">
+        <span id="phase-label" class="text-amber-300 uppercase tracking-wider">Night 1</span>
+        <button id="btn-my-role" type="button" class="px-2.5 py-1 rounded-lg btn-dark text-[11px]">My Role</button>
+      </div>
+
+      <!-- Dynamic Screen Content -->
+      <div id="game-body" class="flex-1 flex flex-col gap-3"></div>
+    </main>
+
+    <!-- GAME OVER SCREEN -->
+    <main id="view-over" class="hidden flex-1 flex flex-col items-center justify-center gap-4 pop">
+      <div class="card p-6 w-full text-center space-y-2">
+        <h2 id="over-title" class="font-noir text-3xl font-extrabold text-amber-200">Game Over</h2>
+        <p id="over-reason" class="text-xs text-slate-300"></p>
+      </div>
+      <div id="over-list" class="card p-4 w-full space-y-2"></div>
+      <button id="btn-over-home" type="button" class="btn-gold w-full py-3 rounded-xl text-sm">Back to Home</button>
+    </main>
+  </div>
+
+  <!-- Pop-Up Modal (Role Reveal / Spiritual Eye Card / Error) -->
+  <div id="modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="modal-inner" class="card max-w-sm w-full p-5 space-y-4 pop"></div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 border border-amber-500/50 text-xs font-semibold text-amber-200 shadow-2xl"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const ROLES = {
+      mafia: { id: 'mafia', name: 'Mafia', team: 'mafia', img: 'assets/mafia.jpg', desc: 'Kill one non-Mafia each night. Never kill another Mafia.' },
+      friend_zone: { id: 'friend_zone', name: 'Friend Zone Mafia', team: 'mafia', img: 'assets/friend_zone.jpg', desc: 'Mute one player tomorrow. They cannot talk or text.' },
+      doctor: { id: 'doctor', name: 'Doctor', team: 'citizen', img: 'assets/doctor.jpg', desc: 'Save anyone each night (can save same person again). 3 self-saves max.' },
+      martian: { id: 'martian', name: 'Martian', team: 'citizen', img: 'assets/martian.jpg', desc: 'Sleep at night. Find and vote out the Mafias.' },
+      slay: { id: 'slay', name: 'Slay', team: 'citizen', img: 'assets/slay.jpg', desc: 'When out, take a living player’s card. They die and you become them.' },
+      cubic: { id: 'cubic', name: 'Cubic', team: 'citizen', img: 'assets/cubic.jpg', desc: 'At the start, link two players. If one dies, the other dies too.' },
+      timmy: { id: 'timmy', name: 'Timmy', team: 'citizen', img: 'assets/timmy.jpg', desc: 'Once per game at voting, clone yourself for 2 votes.' },
+      spiritual_eye: { id: 'spiritual_eye', name: 'Spiritual Eye', team: 'citizen', img: 'assets/spiritual_eye.jpg', desc: 'Check up to 4 players: Red Card = Mafia, Green Card = Good.' },
+      vengeful: { id: 'vengeful', name: 'Vengeful', team: 'citizen', img: 'assets/vengeful.jpg', desc: 'When you die (even via Cubic), kill one more living player.' }
+    };
+
+    let voiceOn = true;
+    let lastSpoken = '';
+    let socket = null;
+    let S = null;
+    let cubicPick = [];
+
+    function speakLoud(text) {
+      lastSpoken = text;
+      const el = document.getElementById('narrator-text');
+      if (el) el.textContent = text;
+      if (!voiceOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.volume = 1.0; // Loud!
+        u.rate = 0.96;
+        u.pitch = 1.0;
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.remove('hidden');
+      clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+    function showView(v) {
+      ['home', 'lobby', 'game', 'over'].forEach(id => document.getElementById(`view-${id}`).classList.toggle('hidden', id !== v));
+      document.getElementById('btn-leave').classList.toggle('hidden', v === 'home');
+    }
+    function openModal(html) {
+      document.getElementById('modal-inner').innerHTML = html;
+      document.getElementById('modal').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+    function showRolePopup(roleId) {
+      const r = ROLES[roleId] || ROLES.martian;
+      openModal(`
+        <div class="relative rounded-2xl overflow-hidden border ${r.team === 'mafia' ? 'border-rose-500/60' : 'border-amber-500/40'}">
+          <img src="${r.img}" alt="${esc(r.name)}" class="w-full h-60 object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent"></div>
+          <span class="absolute bottom-2.5 left-3 text-[11px] font-bold uppercase tracking-wider ${r.team === 'mafia' ? 'text-rose-300' : 'text-emerald-300'}">${r.team === 'mafia' ? 'Bad Guy' : 'Good Guy'}</span>
+        </div>
+        <div class="text-center space-y-1">
+          <h3 class="font-noir text-2xl font-extrabold text-white">${esc(r.name)}</h3>
+          <p class="text-xs text-slate-300">${esc(r.desc)}</p>
+        </div>
+        <button id="m-ok" type="button" class="btn-gold w-full py-3 rounded-xl text-sm">Okay</button>
+      `);
+      document.getElementById('m-ok').onclick = closeModal;
+    }
+
+    function showEyeCardPopup(name, card) {
+      const isRed = card === 'red';
+      openModal(`
+        <div class="rounded-2xl p-6 text-center space-y-2 border-2 ${isRed ? 'bg-rose-950 border-rose-500' : 'bg-emerald-950 border-emerald-500'}">
+          <div class="text-5xl">${isRed ? '🟥' : '🟩'}</div>
+          <div class="font-noir text-2xl font-extrabold ${isRed ? 'text-rose-200' : 'text-emerald-200'}">${isRed ? 'RED CARD' : 'GREEN CARD'}</div>
+          <div class="text-sm font-bold text-white">${esc(name)}</div>
+          <p class="text-xs text-slate-200">${isRed ? 'This player is Mafia.' : 'This player is Good.'}</p>
+        </div>
+        <button id="m-eye-ok" type="button" class="btn-gold w-full py-3 rounded-xl text-sm">Close</button>
+      `);
+      document.getElementById('m-eye-ok').onclick = closeModal;
+    }
+
+    // =========================================================================
+    // LIVE MULTIPLAYER RENDERING
+    // =========================================================================
+    function renderLobby() {
+      document.getElementById('lobby-code').textContent = S.code;
+      document.getElementById('lobby-count').textContent = S.players.length;
+      const fz = document.getElementById('fz-rule-badge');
+      fz.textContent = S.players.length > 6 ? 'Friend Zone Mafia ON (>6)' : 'No Friend Zone (≤6)';
+      fz.className = `text-[10px] px-2 py-0.5 rounded-full ${S.players.length > 6 ? 'bg-violet-500/25 text-violet-200' : 'bg-slate-800 text-slate-300'}`;
+
+      document.getElementById('lobby-players').innerHTML = S.players.map(p => `
+        <div class="rounded-xl bg-slate-950 px-3.5 py-2.5 border border-white/10 flex items-center justify-between text-sm">
+          <span class="font-semibold">${esc(p.name)}</span>
+          ${p.isHost ? '<span class="text-[10px] font-bold text-amber-300">HOST</span>' : '<span class="text-[10px] text-emerald-300">Ready</span>'}
+        </div>
+      `).join('');
+
+      const btn = document.getElementById('btn-start');
+      btn.classList.toggle('hidden', S.hostId !== S.me.id);
+      btn.textContent = S.players.length < 4 ? `Need 4+ Players (${S.players.length}/4)` : 'Start Game';
+    }
+
+    function renderGame() {
+      const body = document.getElementById('game-body');
+      const me = S.me;
+      document.getElementById('phase-label').textContent =
+        S.phase === 'cubic' ? 'Cubic Turn' :
+        S.phase === 'night' ? `Night ${S.round}` :
+        S.phase === 'day' ? `Day ${S.round}` :
+        S.phase === 'vote_timmy' || S.phase === 'vote' ? `Vote ${S.round}` :
+        'Wake Up!';
+
+      // Dead screen
+      if (!me.alive && !(S.pendingReaction && S.pendingReaction.actorId === me.id)) {
+        body.innerHTML = `
+          <div class="card p-6 text-center space-y-2">
+            <div class="text-4xl">💀</div>
+            <h2 class="font-noir text-2xl font-bold text-rose-300">You are out</h2>
+            <p class="text-xs text-slate-400">Stay quiet and watch the rest of the game.</p>
+          </div>`;
+        return;
+      }
+
+      // Cubic Pre-Game
+      if (S.phase === 'cubic') {
+        if (!S.hasCubicPending) {
+          body.innerHTML = renderSleepCard('Wait while Cubic links two players...');
+          return;
+        }
+        body.innerHTML = `
+          <div class="card p-4 space-y-3 border-amber-400">
+            <div class="text-center">
+              <div class="text-xs font-bold uppercase text-amber-300">Wake Up</div>
+              <h2 class="font-noir text-xl font-bold">Link 2 Players Forever</h2>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${S.players.map(p => `<button type="button" data-cp="${p.id}" class="py-2.5 px-2 rounded-xl text-xs font-bold ${cubicPick.includes(p.id) ? 'btn-gold' : 'btn-dark'}">${esc(p.name)}</button>`).join('')}
+            </div>
+            <button id="btn-cubic-go" type="button" ${cubicPick.length !== 2 ? 'disabled' : ''} class="btn-gold w-full py-3 rounded-xl text-sm ${cubicPick.length !== 2 ? 'opacity-40' : ''}">Lock Link</button>
+          </div>`;
+        body.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => {
+          const id = b.dataset.cp;
+          if (cubicPick.includes(id)) cubicPick = cubicPick.filter(x => x !== id);
+          else if (cubicPick.length < 2) cubicPick.push(id);
+          else { cubicPick.shift(); cubicPick.push(id); }
+          renderGame();
+        });
+        document.getElementById('btn-cubic-go').onclick = () => socket.emit('action:cubic', { targetIds: cubicPick });
+        return;
+      }
+
+      // Vengeful / Slay Chain Reaction
+      if (S.phase === 'reaction' && S.pendingReaction) {
+        if (S.pendingReaction.actorId !== me.id) {
+          body.innerHTML = renderSleepCard('Special role waking up...');
+          return;
+        }
+        const isV = S.pendingReaction.kind === 'vengeful';
+        const targets = S.players.filter(p => p.alive);
+        body.innerHTML = `
+          <div class="mafia-bg rounded-3xl p-4 space-y-3">
+            <div class="text-center">
+              <div class="text-xs font-bold uppercase text-amber-300">Wake Up</div>
+              <h2 class="font-noir text-2xl font-bold text-white">${isV ? 'Vengeful: Take One Down!' : 'Slay: Steal a Card!'}</h2>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${targets.map(p => `<button type="button" data-rx="${p.id}" class="btn-red py-3 rounded-xl text-xs">${esc(p.name)}</button>`).join('')}
+            </div>
+          </div>`;
+        body.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => socket.emit('action:reaction', { targetId: b.dataset.rx }));
+        return;
+      }
+
+      // NIGHT PHASE
+      if (S.phase === 'night') {
+        if (me.isMafia) {
+          const targets = S.players.filter(p => p.alive && !p.isMafiaAlly);
+          const allies = S.players.filter(p => p.isMafiaAlly && p.id !== me.id).map(p => p.name);
+          const canKill = me.hasKillVote && !S.nightDone.mafia;
+          const canMute = me.roleId === 'friend_zone' && !S.nightDone.friend_zone;
+          body.innerHTML = `
+            <div class="mafia-bg rounded-3xl p-4 flex flex-col gap-3">
+              <div class="text-center">
+                <span class="text-[11px] font-bold uppercase tracking-widest text-rose-300">Wake Up · Mafia Night</span>
+                <h2 class="font-noir text-2xl font-extrabold text-white">${me.roleId === 'friend_zone' ? 'Friend Zone Mafia' : 'Mafia'}</h2>
+                <p class="text-[11px] text-rose-200 mt-0.5">${allies.length ? `Allies: ${esc(allies.join(', '))}` : 'You are the only Mafia alive.'}</p>
+                <p class="text-[11px] font-bold mt-1 ${me.hasKillVote ? 'text-amber-300' : 'text-rose-200/80'}">
+                  ${me.hasKillVote ? '★ You have the Kill Voting Power' : 'Discuss in chat — another Mafia locks the kill.'}
+                </p>
+              </div>
+
+              ${canKill ? `
+                <div>
+                  <div class="text-[11px] font-bold uppercase text-rose-200 mb-1.5">Choose Who to Kill (Non-Mafia Only)</div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${targets.map(p => `<button type="button" data-kill="${p.id}" class="btn-red py-2.5 rounded-xl text-xs">Kill ${esc(p.name)}</button>`).join('')}
+                  </div>
+                </div>` : (S.nightDone.mafia ? `<div class="text-center text-xs text-rose-200 bg-black/30 rounded-xl py-2">Kill target locked.</div>` : '')}
+
+              ${canMute ? `
+                <div>
+                  <div class="text-[11px] font-bold uppercase text-violet-200 mb-1.5">Friend Zone: Mute 1 Player Tomorrow</div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${S.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-mute="${p.id}" class="py-2.5 rounded-xl text-xs font-bold bg-violet-700 hover:bg-violet-600 text-white">Mute ${esc(p.name)}</button>`).join('')}
+                  </div>
+                </div>` : ''}
+
+              <!-- Private Mafia Text Chat -->
+              <div class="rounded-2xl bg-black/45 p-3 space-y-2 border border-rose-500/30">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-rose-300">Private Mafia Chat</div>
+                <div id="mafia-msgs" class="max-h-36 overflow-y-auto space-y-1.5 text-xs">
+                  ${S.mafiaChat.map(m => `<div><strong class="text-rose-300">${esc(m.sender)}:</strong> ${esc(m.text)}</div>`).join('') || '<div class="text-rose-200/50 italic">Plan who to kill &amp; mute...</div>'}
+                </div>
+                <form id="mafia-chat-form" class="flex gap-1.5">
+                  <input id="mafia-chat-inp" type="text" maxlength="180" placeholder="Message Mafia team..." class="flex-1 rounded-xl bg-black/60 border border-rose-500/40 px-3 py-2 text-xs text-white" />
+                  <button type="submit" class="btn-red px-3 py-2 rounded-xl text-xs">Send</button>
+                </form>
+              </div>
+            </div>`;
+          body.querySelectorAll('[data-kill]').forEach(b => b.onclick = () => socket.emit('action:mafiaKill', { targetId: b.dataset.kill }));
+          body.querySelectorAll('[data-mute]').forEach(b => b.onclick = () => socket.emit('action:mute', { targetId: b.dataset.mute }));
+          document.getElementById('mafia-chat-form').onsubmit = (e) => {
+            e.preventDefault();
+            const inp = document.getElementById('mafia-chat-inp');
+            if (inp.value.trim()) socket.emit('chat:mafia', { text: inp.value.trim() });
+            inp.value = '';
+          };
+          return;
+        }
+
+        if (me.roleId === 'doctor' && !S.nightDone.doctor) {
+          body.innerHTML = `
+            <div class="card p-4 space-y-3 border-emerald-500/50">
+              <div class="text-center">
+                <div class="text-xs font-bold uppercase text-emerald-300">Wake Up</div>
+                <h2 class="font-noir text-2xl font-bold text-white">Doctor</h2>
+                <p class="text-xs text-slate-300">Self-saves left: ${me.doctorSelfSavesLeft} / 3</p>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                ${S.players.filter(p => p.alive && (me.doctorSelfSavesLeft > 0 || p.id !== me.id)).map(p => `<button type="button" data-doc="${p.id}" class="py-2.5 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white">Save ${esc(p.name)}${p.id === me.id ? ' (Self)' : ''}</button>`).join('')}
+              </div>
+            </div>`;
+          body.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => socket.emit('action:doctor', { targetId: b.dataset.doc }));
+          return;
+        }
+
+        if (me.roleId === 'spiritual_eye' && !S.nightDone.spiritual_eye && me.spiritualPeeksLeft > 0) {
+          body.innerHTML = `
+            <div class="card p-4 space-y-3 border-indigo-400/50">
+              <div class="text-center">
+                <div class="text-xs font-bold uppercase text-indigo-300">Wake Up</div>
+                <h2 class="font-noir text-2xl font-bold text-white">Spiritual Eye</h2>
+                <p class="text-xs text-slate-300">Peeks left: ${me.spiritualPeeksLeft} / 4 (Red = Mafia, Green = Good)</p>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                ${S.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-eye="${p.id}" class="py-2.5 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-600 text-white">${esc(p.name)}${p.eyeCard ? (p.eyeCard === 'red' ? ' 🟥' : ' 🟩') : ''}</button>`).join('')}
+              </div>
+              <button id="btn-eye-skip" type="button" class="btn-dark w-full py-2.5 rounded-xl text-xs">Skip Tonight</button>
+            </div>`;
+          body.querySelectorAll('[data-eye]').forEach(b => b.onclick = () => socket.emit('action:eye', { targetId: b.dataset.eye }));
+          document.getElementById('btn-eye-skip').onclick = () => socket.emit('action:eye', { skip: true });
+          return;
+        }
+
+        body.innerHTML = renderSleepCard('Keep your eyes closed until morning...');
+        return;
+      }
+
+      // DAY PHASE
+      if (S.phase === 'day') {
+        body.innerHTML = `
+          ${me.isMuted ? `<div class="rounded-2xl p-3 bg-violet-950 border-2 border-violet-500 text-center text-xs font-extrabold text-violet-200">MUTED — You cannot talk or text today.</div>` : ''}
+          <div class="card p-4 flex-1 flex flex-col gap-2.5">
+            <div class="text-xs font-bold text-amber-300 uppercase tracking-wider">Day Discussion (Talk on WhatsApp/Discord or text below)</div>
+            <div class="flex-1 max-h-60 overflow-y-auto space-y-1.5 text-xs">
+              ${S.dayChat.map(m => `<div><strong class="text-amber-300">${esc(m.sender)}:</strong> ${esc(m.text)}</div>`).join('') || '<div class="text-slate-500 italic">No text messages yet.</div>'}
+            </div>
+            <form id="day-chat-form" class="flex gap-2">
+              <input id="day-chat-inp" type="text" maxlength="180" ${me.isMuted ? 'disabled' : ''} placeholder="${me.isMuted ? 'Muted — cannot text' : 'Type a message...'}" class="flex-1 rounded-xl bg-slate-950 border border-amber-500/25 px-3 py-2 text-xs text-white" />
+              <button type="submit" ${me.isMuted ? 'disabled' : ''} class="btn-gold px-4 py-2 rounded-xl text-xs ${me.isMuted ? 'opacity-40' : ''}">Send</button>
+            </form>
+          </div>
+          ${S.hostId === me.id ? `<button id="btn-go-vote" type="button" class="btn-red w-full py-3.5 rounded-2xl text-sm">Start Voting</button>` : ''}`;
+        document.getElementById('day-chat-form').onsubmit = (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('day-chat-inp');
+          if (inp.value.trim()) socket.emit('chat:day', { text: inp.value.trim() });
+          inp.value = '';
+        };
+        const gv = document.getElementById('btn-go-vote');
+        if (gv) gv.onclick = () => socket.emit('action:startVote');
+        return;
+      }
+
+      // TIMMY DECISION
+      if (S.phase === 'vote_timmy') {
+        if (!S.timmyPending) {
+          body.innerHTML = renderSleepCard('Preparing the vote...');
+          return;
+        }
+        body.innerHTML = `
+          <div class="card p-5 text-center space-y-3 border-cyan-400">
+            <h2 class="font-noir text-2xl font-bold text-cyan-200">Timmy: Clone Yourself?</h2>
+            <p class="text-xs text-slate-300">One-time power: get 2 votes this round.</p>
+            <div class="flex gap-2">
+              <button id="t-no" type="button" class="btn-dark flex-1 py-3 rounded-xl text-xs">No, Save It</button>
+              <button id="t-yes" type="button" class="btn-gold flex-1 py-3 rounded-xl text-xs">Yes (2 Votes!)</button>
+            </div>
+          </div>`;
+        document.getElementById('t-no').onclick = () => socket.emit('action:timmy', { useClone: false });
+        document.getElementById('t-yes').onclick = () => socket.emit('action:timmy', { useClone: true });
+        return;
+      }
+
+      // VOTE PHASE
+      if (S.phase === 'vote') {
+        const myP = S.players.find(p => p.id === me.id);
+        if (myP && myP.voted) {
+          body.innerHTML = renderSleepCard('Vote submitted! Waiting for others...');
+          return;
+        }
+        body.innerHTML = `
+          <div class="card p-4 space-y-3 border-rose-500/50">
+            <h2 class="font-noir text-xl font-bold text-center text-rose-200">Vote Someone Out ${me.timmyClonedThisRound ? '(×2 Votes)' : ''}</h2>
+            <div class="grid grid-cols-2 gap-2">
+              ${S.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-vt="${p.id}" class="btn-red py-3 rounded-xl text-xs">${esc(p.name)}</button>`).join('')}
+            </div>
+            <button id="btn-skip-vote" type="button" class="btn-dark w-full py-2.5 rounded-xl text-xs">Skip Vote</button>
+          </div>`;
+        body.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => socket.emit('action:vote', { targetId: b.dataset.vt }));
+        document.getElementById('btn-skip-vote').onclick = () => socket.emit('action:vote', { targetId: 'skip' });
+      }
+    }
+
+    function renderSleepCard(text) {
+      return `
+        <div class="card overflow-hidden">
+          <img src="assets/sleep.jpg" alt="Sleeping" class="w-full h-64 object-cover" />
+          <div class="p-4 text-center space-y-1">
+            <h2 class="font-noir text-2xl font-bold text-sky-200">Sleep</h2>
+            <p class="text-xs text-slate-400">${esc(text)}</p>
+          </div>
+        </div>`;
+    }
+
+    function renderOver() {
+      document.getElementById('over-title').textContent = S.winner === 'citizen' ? 'Citizens Win!' : 'Mafia Wins!';
+      document.getElementById('over-reason').textContent = S.winReason;
+      document.getElementById('over-list').innerHTML = S.players.map(p => {
+        const r = ROLES[p.roleId];
+        return `
+          <div class="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0">
+            <span class="font-bold">${esc(p.name)}</span>
+            <span class="${r && r.team === 'mafia' ? 'text-rose-300' : 'text-emerald-300'} font-semibold">${r ? r.name : ''}</span>
+          </div>`;
+      }).join('');
+      showView('over');
+    }
+
+    // =========================================================================
+    // PREVIEW MODE BUTTONS (So user can inspect every screen immediately!)
+    // =========================================================================
+    document.querySelectorAll('[data-prev]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.prev;
+        if (mode === 'popup') showRolePopup('martian');
+        if (mode === 'eye') showEyeCardPopup('Ishaan', 'red');
+        if (mode === 'narrator') {
+          speakLoud('It is morning. The Doctor saved Ishaan! You have three minutes to discuss.');
+          toast('Playing narrator voice aloud!');
+        }
+        if (mode === 'sleep') {
+          openModal(`${renderSleepCard('Martian: eyes closed until morning.')}<button id="m-cl" type="button" class="btn-dark w-full py-2.5 rounded-xl text-xs">Close</button>`);
+          document.getElementById('m-cl').onclick = closeModal;
+        }
+        if (mode === 'muted') {
+          openModal(`
+            <div class="rounded-2xl p-6 bg-violet-950 border-2 border-violet-500 text-center space-y-2">
+              <div class="text-4xl">🤐</div>
+              <h3 class="font-noir text-2xl font-extrabold text-violet-200">MUTED</h3>
+              <p class="text-xs text-slate-200">Friend Zone Mafia muted you today. You cannot talk or text, but you can still vote.</p>
+            </div>
+            <button id="m-cl2" type="button" class="btn-dark w-full py-2.5 rounded-xl text-xs">Close</button>`);
+          document.getElementById('m-cl2').onclick = closeModal;
+        }
+        if (mode === 'mafia') {
+          openModal(`
+            <div class="mafia-bg rounded-2xl p-4 space-y-3">
+              <div class="text-center">
+                <span class="text-[10px] font-bold uppercase text-rose-300">Wake Up · Red Mafia Screen</span>
+                <h3 class="font-noir text-xl font-bold text-white">Private Mafia Chat</h3>
+                <p class="text-[11px] text-amber-300 font-bold mt-0.5">★ You have the Kill Voting Power</p>
+              </div>
+              <div class="rounded-xl bg-black/45 p-2.5 text-xs space-y-1 text-slate-100">
+                <div><strong class="text-rose-300">Ishaan:</strong> Who should we kill?</div>
+                <div><strong class="text-rose-300">Riya:</strong> Let’s mute Leo and kill Kai.</div>
+              </div>
+              <p class="text-[11px] text-rose-200/80 text-center">Mafias can never kill another Mafia.</p>
+            </div>
+            <button id="m-cl3" type="button" class="btn-dark w-full py-2.5 rounded-xl text-xs">Close</button>`);
+          document.getElementById('m-cl3').onclick = closeModal;
+        }
+      });
+    });
+
+    // Global controls
+    document.getElementById('btn-voice').onclick = () => {
+      voiceOn = !voiceOn;
+      document.getElementById('btn-voice').textContent = voiceOn ? '🔊 Voice ON' : '🔇 Voice OFF';
+      if (voiceOn) speakLoud('Narrator voice is enabled.');
+    };
+    document.getElementById('btn-repeat').onclick = () => { if (lastSpoken) speakLoud(lastSpoken); };
+    document.getElementById('btn-my-role').onclick = () => { if (S?.me?.roleId) showRolePopup(S.me.roleId); };
+    document.getElementById('btn-leave').onclick = () => showView('home');
+    document.getElementById('btn-over-home').onclick = () => showView('home');
+    document.getElementById('btn-copy').onclick = () => {
+      if (!S) return;
+      try { navigator.clipboard?.writeText(S.code); } catch {}
+      toast(`Copied: ${S.code}`);
+    };
+
+    document.getElementById('btn-create').onclick = () => {
+      const name = document.getElementById('inp-name').value.trim() || 'Player 1';
+      if (socket) socket.emit('room:create', { name });
+      else toast('Host the downloadable ZIP to create live online rooms!');
+    };
+    document.getElementById('btn-join').onclick = () => {
+      const name = document.getElementById('inp-name').value.trim() || 'Player';
+      const code = document.getElementById('inp-code').value.trim().toUpperCase();
+      if (code.length < 4) return toast('Enter a 4-letter Room Code.');
+      if (socket) socket.emit('room:join', { code, name });
+      else toast('Host the downloadable ZIP to join live online rooms!');
+    };
+    document.getElementById('btn-start').onclick = () => {
+      if (socket) socket.emit('room:start');
+    };
+
+    // Connect automatically when hosted on server.js (or Capacitor URL)
+    if (window.io) {
+      socket = window.SERVER_URL ? window.io(window.SERVER_URL) : window.io();
+      document.getElementById('preview-bar').classList.add('hidden');
+      document.getElementById('mode-note').textContent = 'Connected online — real players only, no robots.';
+      socket.on('room:state', (state) => {
+        S = state;
+        if (state.phase === 'lobby') { renderLobby(); showView('lobby'); }
+        else if (state.phase === 'gameover') renderOver();
+        else { renderGame(); showView('game'); }
+      });
+      socket.on('room:error', (msg) => toast(msg));
+      socket.on('narrator:speak', ({ text }) => speakLoud(text));
+      socket.on('game:rolePopup', () => { if (S?.me?.roleId) showRolePopup(S.me.roleId); });
+      socket.on('eye:card', ({ name, card }) => showEyeCardPopup(name, card));
+    }
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
