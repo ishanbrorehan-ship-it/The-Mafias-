@@ -58,6 +58,13 @@
       100% { transform: scale(1); opacity: 1; }
     }
     .took-pop { animation: tookPop 0.35s ease-out forwards; }
+    @keyframes cutsceneFade {
+      0% { opacity: 0; transform: scale(0.96); }
+      15% { opacity: 1; transform: scale(1); }
+      80% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.02); }
+    }
+    .cutscene-anim { animation: cutsceneFade 2.6s ease-in-out forwards; }
     .card-slot {
       width: 72px; height: 98px;
       position: relative;
@@ -122,6 +129,35 @@
       <button id="btn-home-nav" type="button" class="hidden hud px-2.5 py-2 text-xs font-semibold text-rose-200">Exit</button>
     </div>
   </header>
+
+  <!-- PERSISTENT SECRET ROLE SIDE BADGE (always visible during match) -->
+  <div id="role-badge-wrap" class="hidden fixed top-16 left-3 z-20 flex flex-col items-start gap-1.5 max-w-[230px]">
+    <button id="btn-role-badge" type="button" class="hud px-3 py-1.5 flex items-center gap-2 border-2 border-amber-400/70 shadow-lg hover:border-amber-300 transition">
+      <span id="rb-emoji" class="text-base">🎭</span>
+      <div class="text-left leading-tight">
+        <div class="text-[8px] uppercase tracking-wider text-slate-300 font-bold">Your Role</div>
+        <div id="rb-name" class="text-xs font-extrabold text-amber-200">Hidden</div>
+      </div>
+      <span class="text-[10px] text-slate-400 ml-1">▾</span>
+    </button>
+    <div id="role-side-panel" class="hidden hud p-3 w-full border border-amber-400/50 space-y-1.5 text-left shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <span id="rsp-team" class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200">Citizen</span>
+        <button id="btn-rsp-close" type="button" class="text-slate-400 hover:text-white text-xs font-bold">✕</button>
+      </div>
+      <div id="rsp-desc" class="text-[11px] text-slate-200 leading-snug"></div>
+      <div id="rsp-extra" class="text-[10px] text-amber-300 font-semibold"></div>
+    </div>
+  </div>
+
+  <!-- CINEMATIC PHASE CUTSCENE BANNER -->
+  <div id="cutscene-banner" class="hidden fixed inset-0 z-30 pointer-events-none flex items-center justify-center p-4">
+    <div class="bg-black/80 backdrop-blur-md border border-amber-400/60 rounded-2xl px-7 py-5 text-center shadow-2xl max-w-sm">
+      <div id="cs-icon" class="text-4xl mb-1.5">🌙</div>
+      <div id="cs-title" class="font-noir text-2xl sm:text-3xl font-extrabold text-amber-100">Night 1</div>
+      <div id="cs-sub" class="text-xs text-slate-300 mt-1">Return to your cabin and sleep...</div>
+    </div>
+  </div>
 
   <!-- NARRATOR BAR -->
   <div id="narrator-bar" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-20 max-w-md w-[92%] hud px-3.5 py-2 text-center">
@@ -431,6 +467,49 @@
     // Dynamic Cabins, Logs & Characters
     const villageGroup = new THREE.Group();
     scene.add(villageGroup);
+
+    // Cozy 3D Cabin Bedroom Interior (Hub for sleeping at Night!)
+    const cabinHubGroup = new THREE.Group();
+    cabinHubGroup.position.set(120, 0, 0);
+    scene.add(cabinHubGroup);
+
+    const chFloor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.25, 10), new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.9 }));
+    chFloor.position.y = 0;
+    const chBackWall = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 0.3), new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.95 }));
+    chBackWall.position.set(0, 3, -4.8);
+    const chLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 10), new THREE.MeshStandardMaterial({ color: 0x2b1e16, roughness: 0.95 }));
+    chLeftWall.position.set(-4.8, 3, 0);
+    const chRightWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 10), new THREE.MeshStandardMaterial({ color: 0x2b1e16, roughness: 0.95 }));
+    chRightWall.position.set(4.8, 3, 0);
+
+    // Bed Frame, Mattress, Pillow & Blanket
+    const chBedFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 4.4), new THREE.MeshStandardMaterial({ color: 0x4a2f1d, roughness: 0.85 }));
+    chBedFrame.position.set(-1.3, 0.45, -1.0);
+    const chMattress = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.38, 4.0), new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.95 }));
+    chMattress.position.set(-1.3, 0.95, -1.0);
+    const chBlanketMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.85 });
+    const chBlanket = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.25, 2.8), chBlanketMat);
+    chBlanket.position.set(-1.3, 1.15, -0.35);
+    const chPillow = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.85), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9 }));
+    chPillow.position.set(-1.3, 1.2, -2.55);
+
+    // Bedside Table + Warm Flickering Lantern
+    const chTable = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 1.1), new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.85 }));
+    chTable.position.set(1.3, 0.6, -2.4);
+    const chLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.42, 8), new THREE.MeshBasicMaterial({ color: 0xffc66d }));
+    chLantern.position.set(1.3, 1.32, -2.4);
+    const chLanternLight = new THREE.PointLight(0xffa94d, 2.4, 14);
+    chLanternLight.position.set(1.3, 1.65, -2.2);
+
+    // Moonlit Cabin Window
+    const chWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.7, 0.12), new THREE.MeshStandardMaterial({ color: 0x4b2f1c }));
+    chWinFrame.position.set(1.8, 3.1, -4.6);
+    const chWinGlow = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.35, 0.16), new THREE.MeshBasicMaterial({ color: 0x314a7a }));
+    chWinGlow.position.set(1.8, 3.1, -4.58);
+    const chMoon = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+    chMoon.position.set(2.15, 3.35, -4.48);
+
+    cabinHubGroup.add(chFloor, chBackWall, chLeftWall, chRightWall, chBedFrame, chMattress, chBlanket, chPillow, chTable, chLantern, chLanternLight, chWinFrame, chWinGlow, chMoon);
     let playerMeshes = [];
     let cabinMeshes = [];
     const labelEls = {};
@@ -849,8 +928,14 @@
           const tgt = S.players.find(p => p.id === S.stealthTargetId);
           finishStealth(tgt ? tgt.name : 'target');
         }
+      } else if (S.phase === 'night' || (S.phase === 'cubic' && !S.hasCubicPending)) {
+        // Inside the Cozy 3D Cabin Bed Hub while sleeping!
+        chLanternLight.intensity = 2.0 + Math.sin(t * 6.0) * 0.3;
+        chBlanketMat.color.setHex(S.me && S.me.isMafia ? 0x6b1d28 : 0x1e3a5f);
+        camera.position.set(120 + Math.sin(t * 0.4) * 0.35, 3.05 + Math.sin(t * 0.9) * 0.05, 4.1);
+        camera.lookAt(119.5, 1.5, -2.5);
       } else {
-        // Gentle campfire orbit camera
+        // Gather around the Campfire (Day, Voting, Lobby, Card Pick, Game Over)
         const orbitR = 14.5;
         camera.position.x = Math.sin(t * 0.12) * orbitR;
         camera.position.z = Math.cos(t * 0.12) * orbitR;
@@ -859,11 +944,8 @@
 
         playerMeshes.forEach(m => {
           const d = m.userData;
-          const isNight = S.phase === 'night';
-          const tx = isNight ? d.homeX : d.sitX;
-          const tz = isNight ? d.homeZ : d.sitZ;
-          m.position.x += (tx - m.position.x) * 0.06;
-          m.position.z += (tz - m.position.z) * 0.06;
+          m.position.x += (d.sitX - m.position.x) * 0.08;
+          m.position.z += (d.sitZ - m.position.z) * 0.08;
           m.position.y = Math.sin(t * 2.4 + d.phase) * 0.05;
           m.lookAt(0, m.position.y, 0);
         });
@@ -871,10 +953,12 @@
 
       renderer.render(scene, camera);
 
+      const inCabin = !stealthActive && (S.phase === 'night' || (S.phase === 'cubic' && !S.hasCubicPending));
       // Update floating 2D nameplates + blinking speaker icons
       playerMeshes.forEach(m => {
         const el = labelEls[m.userData.id];
         if (!el) return;
+        if (inCabin) { el.style.opacity = '0'; return; }
         tmpV.set(m.position.x, m.position.y + 2.45, m.position.z).project(camera);
         if (tmpV.z > 1) { el.style.opacity = '0'; return; }
         el.style.opacity = '1';
@@ -941,14 +1025,85 @@
     let cubicLivePick = [];
     let cardPickedThisMatch = false;
     let seenTakenCards = {};
-    let myRevealedRoleId = null;
+    let myRevealedRoleId = null; lastCutsceneKey = '';
+    let lastCutsceneKey = '';
+
+    function triggerCutscene(icon, title, sub) {
+      const el = document.getElementById('cutscene-banner');
+      if (!el) return;
+      document.getElementById('cs-icon').textContent = icon;
+      document.getElementById('cs-title').textContent = title;
+      document.getElementById('cs-sub').textContent = sub || '';
+      el.classList.remove('hidden', 'cutscene-anim');
+      void el.offsetWidth;
+      el.classList.add('cutscene-anim');
+      setTimeout(() => el.classList.add('hidden'), 2650);
+    }
+
+    function updateRoleBadge(state) {
+      const wrap = document.getElementById('role-badge-wrap');
+      const me = state.me || {};
+      const rid = myRevealedRoleId || me.roleId;
+      if (!wrap || !rid || state.phase === 'lobby' || !me.hasPickedCard) {
+        if (wrap) wrap.classList.add('hidden');
+        return;
+      }
+      const r = ROLES[rid] || ROLES.martian;
+      const isMaf = rid === 'mafia' || rid === 'friend_zone';
+      wrap.classList.remove('hidden');
+      document.getElementById('rb-emoji').textContent = r.emoji;
+      const rbName = document.getElementById('rb-name');
+      rbName.textContent = r.name;
+      rbName.className = `text-xs font-extrabold ${isMaf ? 'text-rose-300' : 'text-amber-200'}`;
+      document.getElementById('btn-role-badge').style.borderColor = isMaf ? 'rgba(244,63,94,0.85)' : 'rgba(251,191,36,0.75)';
+      const teamEl = document.getElementById('rsp-team');
+      teamEl.textContent = isMaf ? 'Mafia Team' : 'Citizen Team';
+      teamEl.className = `text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded ${isMaf ? 'bg-rose-500/25 text-rose-200' : 'bg-emerald-500/20 text-emerald-200'}`;
+      document.getElementById('rsp-desc').textContent = r.desc;
+      let extra = '';
+      if (isMaf) {
+        const allies = (state.players || []).filter(p => p.isMafiaAlly && p.id !== me.id).map(p => p.name);
+        extra = allies.length ? `Allies: ${allies.join(', ')}` : 'You are the only living Mafia.';
+      } else if (rid === 'doctor') {
+        extra = `Self-saves left: ${me.doctorSelfSavesLeft}/3`;
+      } else if (rid === 'spiritual_eye') {
+        extra = `Peeks left: ${me.spiritualPeeksLeft}/4`;
+      } else if (rid === 'timmy') {
+        extra = me.timmyCloneUsed ? 'Clone already used.' : '1-time clone ready for voting.';
+      }
+      document.getElementById('rsp-extra').textContent = extra;
+    }
+
+    document.getElementById('btn-role-badge').onclick = () => {
+      document.getElementById('role-side-panel').classList.toggle('hidden');
+    };
+    document.getElementById('btn-rsp-close').onclick = () => {
+      document.getElementById('role-side-panel').classList.add('hidden');
+    };
+
+    // Update live sleep & card-reveal countdown every 250ms
+    setInterval(() => {
+      if (S.phase === 'cardpick' && S.cardHoldEndsAt) {
+        const s = Math.max(0, Math.ceil((S.cardHoldEndsAt - Date.now()) / 1000));
+        const rw = document.getElementById('rev-wait');
+        if (rw) {
+          rw.classList.remove('hidden');
+          rw.textContent = s > 0 ? `Starting in ${s}s — remember your role!` : 'Entering the village...';
+        }
+      }
+      if (S.phase === 'night' && S.nightEndsAt) {
+        const s = Math.max(0, Math.ceil((S.nightEndsAt - Date.now()) / 1000));
+        const nc = document.getElementById('night-countdown');
+        if (nc) nc.textContent = s > 0 ? `${s}s left in your cabin` : 'Sunrise coming...';
+      }
+    }, 250);
 
     function showMyRevealedRole(roleId, isLiveWaiting = true) {
       const r = ROLES[roleId] || ROLES.martian;
       const box = document.getElementById('revealed-role-box');
       if (!box) return;
       document.getElementById('rev-emoji').textContent = r.emoji;
-      document.getElementById('rev-name').textContent = r.name;
+      document.getElementById('rev-name').textContent = `YOU ARE: ${r.name.toUpperCase()}`;
       document.getElementById('rev-desc').textContent = r.desc;
       document.getElementById('rev-wait').classList.toggle('hidden', !isLiveWaiting);
       box.classList.remove('hidden');
@@ -1026,6 +1181,15 @@
       document.getElementById('ui-lobby').classList.toggle('hidden', state.phase !== 'lobby');
       const box = document.getElementById('ui-action');
       const hud = document.getElementById('hud-phase');
+      updateRoleBadge(state);
+      const ck = `${state.phase}-${state.round}`;
+      if (ck !== lastCutsceneKey && state.phase !== 'lobby') {
+        lastCutsceneKey = ck;
+        if (state.phase === 'night') triggerCutscene('🌙', `Night ${state.round}`, 'Go to sleep in your cabin...');
+        else if (state.phase === 'day') triggerCutscene('🔥', `Morning · Day ${state.round}`, state.lastAnnouncement || 'Gather around the campfire.');
+        else if (state.phase === 'vote') triggerCutscene('🗳️', 'Voting Time', 'Everyone gathers at the campfire. Tie = Skip.');
+        else if (state.phase === 'cubic') triggerCutscene('🔗', 'Cubic Link', 'Two players are about to be linked...');
+      }
 
       if (state.phase === 'lobby') {
         cardPickedThisMatch = false;
@@ -1194,7 +1358,7 @@
           document.getElementById('btn-ey-skip').onclick = () => socket.emit('action:eye', { skip: true });
           return;
         }
-        box.innerHTML = `<div class="hud p-4 text-center text-xs text-sky-200">😴 Sleeping in your cabin... wait for morning!</div>`;
+        box.innerHTML = `<div class="hud p-4 text-center space-y-1"><div class="text-sm font-bold text-sky-200">😴 Sleeping in your cabin...</div><div id="night-countdown" class="text-xs text-amber-300 font-semibold">10s left in your cabin</div><div class="text-[10px] text-slate-400">You’ll gather at the campfire at sunrise.</div></div>`;
         return;
       }
 
