@@ -47,6 +47,25 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px;
     }
     .flip-back { transform: rotateY(180deg); }
+    @keyframes cardVanish {
+      0% { transform: scale(1); opacity: 1; filter: brightness(1.4); }
+      45% { transform: scale(1.08) translateY(-6px); opacity: 0.9; filter: brightness(1.8); }
+      100% { transform: scale(0.55) translateY(-18px); opacity: 0; }
+    }
+    .card-vanish { animation: cardVanish 0.42s ease-out forwards; pointer-events: none; }
+    @keyframes tookPop {
+      0% { transform: scale(0.8); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .took-pop { animation: tookPop 0.35s ease-out forwards; }
+    .card-slot {
+      width: 72px; height: 98px;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    @media (min-width: 640px) {
+      .card-slot { width: 88px; height: 120px; }
+    }
     @keyframes blinkSpeaker {
       0%, 100% { transform: scale(1); opacity: 1; }
       50% { transform: scale(1.25); opacity: 0.45; }
@@ -114,7 +133,7 @@
     <div class="hud p-5 max-w-sm w-full space-y-3 pointer-events-auto shadow-2xl">
       <div class="text-center">
         <h1 class="font-noir text-3xl font-extrabold text-amber-100">The Mafias</h1>
-        <p class="text-xs text-slate-300 mt-0.5">3D Campfire · Live Voice · Smart AI Bots · 4–10 Players</p>
+        <p class="text-xs text-slate-300 mt-0.5">3D Campfire · Live Voice · Smart AI Bots · 4–20 Players</p>
       </div>
 
       <input id="inp-name" type="text" maxlength="18" placeholder="Your name (e.g. Ishaan)" class="w-full rounded-xl bg-slate-950/90 border border-amber-500/30 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
@@ -153,13 +172,19 @@
     </div>
   </main>
 
-  <!-- CARD PICK SCREEN -->
-  <main id="ui-cards" class="hidden fixed inset-0 z-30 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4 gap-5">
-    <div class="text-center">
-      <h2 class="font-noir text-2xl sm:text-3xl font-extrabold text-amber-100">Pick Your Secret Card</h2>
-      <p class="text-xs text-slate-300 mt-1">Tap one card to reveal your role around the campfire.</p>
+  <!-- CARD PICK SCREEN (Full Simultaneous Deck) -->
+  <main id="ui-cards" class="hidden fixed inset-0 z-30 bg-black/85 backdrop-blur-md flex flex-col items-center justify-start sm:justify-center p-4 gap-3 overflow-y-auto">
+    <div class="text-center pt-12 sm:pt-0">
+      <h2 class="font-noir text-2xl sm:text-3xl font-extrabold text-amber-100">Pick Any Secret Card</h2>
+      <p id="cards-subtitle" class="text-xs text-slate-300 mt-1">Everyone picks at the same time — grab one before it’s gone!</p>
     </div>
-    <div id="cards-row" class="flex gap-3 sm:gap-5 flex-wrap justify-center"></div>
+    <div id="revealed-role-box" class="hidden hud px-4 py-3 max-w-sm w-full text-center border-2 border-amber-400/80">
+      <div class="text-3xl" id="rev-emoji"></div>
+      <div class="font-noir text-lg font-extrabold text-amber-200 mt-0.5" id="rev-name"></div>
+      <div class="text-[11px] text-slate-300 mt-1 leading-snug" id="rev-desc"></div>
+      <div class="text-[10px] text-amber-300/80 mt-1.5" id="rev-wait">Waiting for remaining players to pick...</div>
+    </div>
+    <div id="cards-row" class="flex gap-2 sm:gap-3 flex-wrap justify-center max-w-3xl w-full py-2"></div>
     <button id="btn-card-done" type="button" class="hidden btn-gold px-8 py-3 rounded-xl text-sm">Enter the Village</button>
   </main>
 
@@ -915,6 +940,86 @@
 
     let cubicLivePick = [];
     let cardPickedThisMatch = false;
+    let seenTakenCards = {};
+    let myRevealedRoleId = null;
+
+    function showMyRevealedRole(roleId, isLiveWaiting = true) {
+      const r = ROLES[roleId] || ROLES.martian;
+      const box = document.getElementById('revealed-role-box');
+      if (!box) return;
+      document.getElementById('rev-emoji').textContent = r.emoji;
+      document.getElementById('rev-name').textContent = r.name;
+      document.getElementById('rev-desc').textContent = r.desc;
+      document.getElementById('rev-wait').classList.toggle('hidden', !isLiveWaiting);
+      box.classList.remove('hidden');
+    }
+
+    function renderLiveCardDeck(state) {
+      const uiCards = document.getElementById('ui-cards');
+      const row = document.getElementById('cards-row');
+      const sub = document.getElementById('cards-subtitle');
+      const doneBtn = document.getElementById('btn-card-done');
+      uiCards.classList.remove('hidden');
+      doneBtn.classList.add('hidden');
+
+      const deck = state.cardDeck || [];
+      const me = state.me || {};
+      const takenCount = deck.filter(c => c.takenById).length;
+      sub.textContent = me.hasPickedCard
+        ? `You picked! ${takenCount}/${deck.length} cards taken.`
+        : `Tap any face-down card — everyone picks at once! (${takenCount}/${deck.length} taken)`;
+
+      if (me.hasPickedCard && (myRevealedRoleId || me.roleId)) {
+        showMyRevealedRole(myRevealedRoleId || me.roleId, true);
+      } else {
+        document.getElementById('revealed-role-box').classList.add('hidden');
+      }
+
+      row.innerHTML = deck.map((c) => {
+        const isTaken = !!c.takenById;
+        const isMine = isTaken && c.takenById === me.id;
+        const wasSeen = !!seenTakenCards[c.index];
+        if (isTaken && !wasSeen) {
+          seenTakenCards[c.index] = c.takenByName || 'Taken';
+          // Trigger click-and-vanish animation then show "<Name> took"
+          return `
+            <div class="card-slot" data-slot="${c.index}">
+              <div class="card-vanish absolute inset-0 rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 border-2 border-amber-400 flex flex-col items-center justify-center p-1 text-center shadow-lg">
+                <div class="text-2xl">🎭</div>
+              </div>
+              <div class="took-pop absolute inset-0 rounded-xl ${isMine ? 'bg-amber-950/70 border border-amber-400/70' : 'bg-slate-950/60 border border-white/15'} flex flex-col items-center justify-center p-1.5 text-center" style="animation-delay:0.28s; opacity:0;">
+                <div class="text-[10px] sm:text-xs font-extrabold ${isMine ? 'text-amber-300' : 'text-slate-200'} leading-tight">${esc(c.takenByName || 'Player')}</div>
+                <div class="text-[9px] uppercase tracking-wider text-slate-400 mt-0.5">took</div>
+              </div>
+            </div>`;
+        }
+        if (isTaken) {
+          return `
+            <div class="card-slot" data-slot="${c.index}">
+              <div class="w-full h-full rounded-xl ${isMine ? 'bg-amber-950/70 border border-amber-400/70' : 'bg-slate-950/55 border border-white/10'} flex flex-col items-center justify-center p-1.5 text-center">
+                <div class="text-[10px] sm:text-xs font-extrabold ${isMine ? 'text-amber-300' : 'text-slate-300'} leading-tight">${esc(c.takenByName || 'Player')}</div>
+                <div class="text-[9px] uppercase tracking-wider text-slate-400 mt-0.5">took</div>
+              </div>
+            </div>`;
+        }
+        return `
+          <button type="button" class="card-slot group transition-transform ${me.hasPickedCard ? 'opacity-60 cursor-default' : 'hover:-translate-y-1 active:scale-90 cursor-pointer'}" data-pick-card="${c.index}" ${me.hasPickedCard ? 'disabled' : ''}>
+            <div class="w-full h-full rounded-xl bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 border-2 border-amber-500/65 group-hover:border-amber-300 shadow-xl flex flex-col items-center justify-center p-1 text-center">
+              <div class="text-2xl sm:text-3xl mb-0.5">🎭</div>
+              <div class="font-noir text-[9px] sm:text-[10px] font-bold text-amber-200 leading-tight">#${c.index + 1}</div>
+              <div class="text-[8px] text-slate-400 mt-0.5">${me.hasPickedCard ? 'Open' : 'Tap'}</div>
+            </div>
+          </button>`;
+      }).join('');
+
+      row.querySelectorAll('[data-pick-card]').forEach(btn => {
+        btn.onclick = () => {
+          if (me.hasPickedCard) return;
+          sfx('flip');
+          socket.emit('action:pickCard', { index: Number(btn.dataset.pickCard) });
+        };
+      });
+    }
 
     function renderLiveState(state) {
       document.getElementById('ui-home').classList.add('hidden');
@@ -924,10 +1029,15 @@
 
       if (state.phase === 'lobby') {
         cardPickedThisMatch = false;
+        seenTakenCards = {};
+        myRevealedRoleId = null;
+        document.getElementById('ui-cards').classList.add('hidden');
+        document.getElementById('revealed-role-box').classList.add('hidden');
         box.classList.add('hidden');
         hud.textContent = 'Lobby · Waiting';
         document.getElementById('lobby-code').textContent = state.code;
-        document.getElementById('lobby-fz-badge').textContent = state.players.length > 6 ? 'Friend Zone Mafia ON (>6 players)' : 'No Friend Zone Mafia (≤6 players)';
+        const mafiaCount = state.players.length >= 7 ? 3 : (state.players.length === 6 ? 2 : 1);
+        document.getElementById('lobby-fz-badge').textContent = `${state.players.length}/20 players · ${mafiaCount} Mafia${mafiaCount > 1 ? 's' : ''} (${state.players.length > 6 ? 'Friend Zone ON' : 'No Friend Zone'})`;
         const isHost = state.hostId === state.me.id;
         document.getElementById('lobby-list').innerHTML = state.players.map(p => `
           <div class="px-3 py-1.5 rounded-lg bg-slate-950/70 text-xs flex justify-between items-center">
@@ -941,8 +1051,17 @@
           b.onclick = () => socket.emit('room:removeBot', { botId: b.dataset.rmBot });
         });
         document.getElementById('btn-start').classList.toggle('hidden', !isHost);
-        document.getElementById('btn-add-bot').classList.toggle('hidden', !isHost || state.players.length >= 10);
+        document.getElementById('btn-add-bot').classList.toggle('hidden', !isHost || state.players.length >= 20);
         return;
+      }
+
+      if (state.phase === 'cardpick') {
+        hud.textContent = 'Pick Your Card';
+        box.classList.add('hidden');
+        renderLiveCardDeck(state);
+        return;
+      } else {
+        document.getElementById('ui-cards').classList.add('hidden');
       }
 
       if (stealthActive) return; // Don't overwrite active 3D stealth HUD!
@@ -1153,11 +1272,14 @@
         rebuildVillage();
         renderLiveState(state);
       });
+      socket.on('card:revealed', ({ roleId }) => {
+        myRevealedRoleId = roleId;
+        cardPickedThisMatch = true;
+        sfx('flip');
+        showMyRevealedRole(roleId, true);
+      });
       socket.on('game:cardPick', () => {
-        if (!cardPickedThisMatch) {
-          cardPickedThisMatch = true;
-          openCardPick(S.me.roleId);
-        }
+        if (S.cardDeck && S.cardDeck.length) renderLiveCardDeck(S);
       });
       socket.on('eye:card', ({ name, card }) => {
         const isRed = card === 'red';
