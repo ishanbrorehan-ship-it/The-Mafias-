@@ -149,21 +149,47 @@ function smartBuiltInLine(room, bot, mode, latestMsg = null) {
     const redId = Object.keys(bot.eyeCards || {}).find(id => bot.eyeCards[id] === 'red' && getP(room, id)?.alive);
     if (redId) return `Everyone listen—I checked ${getP(room, redId).name} and got a RED card. Vote them out!`;
   }
+  const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
   if (isMafia(bot)) {
-    return suspect
-      ? `Poor ${lastDead || 'victim'}... honestly ${suspect.name} is acting way too quiet around the campfire.`
-      : `Let's not panic—who had a reason to go after ${lastDead || 'them'}?`;
+    if (suspect) {
+      return pickOne([
+        `Poor ${lastDead || 'them'}... honestly ${suspect.name} was acting really quiet around the fire.`,
+        `Wait, why is nobody questioning ${suspect.name}? They haven't explained where they were.`,
+        `I'm worried about ${suspect.name}. Look how fast they deflected earlier.`,
+        `Anyone else think ${suspect.name} is pushing blame too hard today?`,
+      ]);
+    }
+    return pickOne([
+      `Let's not panic—who had a reason to go after ${lastDead || 'them'}?`,
+      `I stayed locked in my cabin all night. Did anyone hear footsteps outside?`,
+    ]);
   }
   if (muted) {
-    return `Notice how ${muted} got muted today? That means Mafia might be scared of what ${muted} knows.`;
+    return pickOne([
+      `Notice how ${muted} got muted today? Mafia might be scared of what ${muted} knows.`,
+      `Whoever muted ${muted} is trying to silence a good player.`,
+    ]);
   }
   if (room.lastSavedName) {
-    return `Huge save by the Doctor on ${room.lastSavedName}! Now let's watch who looks annoyed—maybe ${suspect?.name || 'someone'}?`;
+    return pickOne([
+      `Huge save by the Doctor on ${room.lastSavedName}! Watch who looks mad right now.`,
+      `Doctor came in clutch saving ${room.lastSavedName}! Let's figure out who tried that.`,
+    ]);
   }
   if (suspect) {
-    return `My gut says ${suspect.name} is worth watching this round. Anyone agree?`;
+    return pickOne([
+      `${suspect.name} seems a little too nervous today. What do you think, everyone?`,
+      `I'm keeping an eye on ${suspect.name} this round—something feels off.`,
+      `Before we vote, I want to hear ${suspect.name}'s story.`,
+      `Honestly, ${suspect.name} hasn't given us a solid read yet.`,
+      `If we vote together carefully, I'd look closely at ${suspect.name}.`,
+    ]);
   }
-  return `We need to talk carefully—if we tie the vote, nobody gets voted out.`;
+  return pickOne([
+    `We need to talk carefully—if we tie the vote, nobody gets voted out.`,
+    `Did Spiritual Eye get any red or green card info yet?`,
+    `Don't rush the vote—let's hear what everyone noticed last night.`,
+  ]);
 }
 
 async function generateBotReply(room, bot, mode, latestMsg = null) {
@@ -259,6 +285,8 @@ function broadcast(room) {
       aiEnabled: !!GEMINI_API_KEY,
       killVoterId: amMafia ? room.killVoterId : null,
       lastAnnouncement: room.lastAnnouncement,
+      nightEndsAt: room.nightEndsAt || null,
+      cardHoldEndsAt: room.cardHoldEndsAt || null,
       mafiaAlive: livingMafia(room).length,
       citizensAlive: livingCitizens(room).length,
       stealthTargetId: (amMafia && room.nightChoices?.mafia) ? room.nightChoices.mafia : null,
@@ -440,10 +468,13 @@ async function assignCardToPlayer(room, player, cardIndex) {
   }
   broadcast(room);
 
-  // When all players have picked simultaneously, start the match!
+  // When all players have picked simultaneously, hold 5 seconds so everyone can read their role!
   if (room.players.every(p => p.hasPickedCard)) {
-    await delay(1400);
+    room.cardHoldEndsAt = Date.now() + 5000;
+    broadcast(room);
+    await delay(5000);
     if (room.phase === 'cardpick') {
+      room.cardHoldEndsAt = null;
       ensureKillVoter(room);
       proceedAfterCardPick(room);
     }
@@ -454,7 +485,7 @@ async function assignCardToPlayer(room, player, cardIndex) {
 async function runBotCardPicks(room) {
   const bots = room.players.filter(p => p.isBot);
   for (const bot of bots) {
-    await delay(350 + Math.random() * 450);
+    await delay(750 + Math.random() * 1100);
     if (room.phase !== 'cardpick' || bot.hasPickedCard) continue;
     const free = room.cardDeck.map((c, idx) => (!c.takenById ? idx : -1)).filter(i => i >= 0);
     if (!free.length) break;
@@ -464,7 +495,7 @@ async function runBotCardPicks(room) {
 }
 
 async function runBotNightActions(room) {
-  await delay(650);
+  await delay(2800 + Math.random() * 2600);
   if (room.phase !== 'night') return;
 
   const fz = room.players.find(p => p.alive && p.roleId === 'friend_zone' && p.isBot);
@@ -521,6 +552,9 @@ function startNight(room) {
   if (checkWin(room)) return;
   clearVoteCue(room);
   room.phase = 'night'; room.mutedId = null; room.mafiaChat = [];
+  room.nightStartedAt = Date.now();
+  room.nightEndsAt = Date.now() + 10000;
+  if (room.nightMinTimer) { clearTimeout(room.nightMinTimer); room.nightMinTimer = null; }
   room.lastKilledName = null; room.lastSavedName = null;
   room.players.forEach(p => { p.timmyClonedThisRound = false; p.spottedMafiaName = null; });
   room.nightChoices = { mafia: null, mafia_stealth_done: false, friend_zone: null, doctor: null, spiritual_eye_done: false };
@@ -542,6 +576,19 @@ function checkNightComplete(room) {
   if (needDoc && !room.nightChoices.doctor) return;
   if (needEye && !room.nightChoices.spiritual_eye_done) return;
 
+  // Enforce at least 10 seconds of Night sleep in the cabin!
+  const remaining = (room.nightEndsAt || 0) - Date.now();
+  if (remaining > 0) {
+    if (!room.nightMinTimer) {
+      room.nightMinTimer = setTimeout(() => {
+        room.nightMinTimer = null;
+        if (room.phase === 'night') checkNightComplete(room);
+      }, remaining + 80);
+    }
+    return;
+  }
+
+  room.nightEndsAt = null;
   const anns = [];
   if (room.nightChoices.friend_zone) {
     const m = getP(room, room.nightChoices.friend_zone);
@@ -570,7 +617,7 @@ function checkNightComplete(room) {
 async function botOpenDayChat(room) {
   const bots = living(room).filter(p => p.isBot && p.id !== room.mutedId).sort(() => Math.random() - 0.5).slice(0, 2);
   for (const b of bots) {
-    await delay(1000 + Math.random() * 600);
+    await delay(3500 + Math.random() * 2500);
     if (room.phase !== 'day' || !b.alive || room.mutedId === b.id) return;
     const text = await generateBotReply(room, b, 'day');
     if (room.phase === 'day' && b.alive && room.mutedId !== b.id) {
@@ -582,7 +629,7 @@ async function botOpenDayChat(room) {
 }
 
 function startDay(room, peaceful = false) {
-  room.phase = 'day'; clearVoteCue(room);
+  room.phase = 'day'; room.nightEndsAt = null; if (room.nightMinTimer) { clearTimeout(room.nightMinTimer); room.nightMinTimer = null; } clearVoteCue(room);
   speakAll(room, peaceful ? 'Morning rises over the campfire. Nobody died. You have three minutes to discuss.' : 'Gather around the campfire. You have three minutes to discuss.');
   room.voteCueTimer = setTimeout(() => {
     if (room.phase === 'day') { speakAll(room, 'Please vote.'); broadcast(room); }
@@ -591,12 +638,15 @@ function startDay(room, peaceful = false) {
   botOpenDayChat(room);
 }
 
-function castBotVotes(room) {
-  living(room).filter(p => p.isBot).forEach(bot => {
-    if (room.votes[bot.id] !== undefined) return;
+async function castBotVotes(room) {
+  const bots = living(room).filter(p => p.isBot);
+  for (const bot of bots) {
+    await delay(1100 + Math.random() * 1400);
+    if (room.phase !== 'vote' || !bot.alive || room.votes[bot.id] !== undefined) continue;
     const target = getTopSuspect(room, bot);
     room.votes[bot.id] = target ? target.id : 'skip';
-  });
+    checkVotesComplete(room);
+  }
 }
 
 function openVoting(room) {
@@ -614,8 +664,8 @@ function openVoting(room) {
   }
   room.phase = 'vote';
   speakAll(room, 'Cast your votes around the campfire!');
+  broadcast(room);
   castBotVotes(room);
-  checkVotesComplete(room);
 }
 
 function checkVotesComplete(room) {
@@ -703,7 +753,7 @@ io.on('connection', (socket) => {
     }
     room.cardDeck = deck.map(roleId => ({ roleId, takenById: null, takenByName: null }));
     room.players.forEach(p => { p.hasPickedCard = false; p.roleId = null; });
-    room.phase = 'cardpick';
+    room.phase = 'cardpick'; room.cardHoldEndsAt = null; room.nightEndsAt = null;
     room.round = 1; room.linkedIds = null; room.mutedId = null;
     room.dayChat = []; room.mafiaChat = [];
     speakAll(room, 'Pick any face-down card from the table to reveal your secret role!');
