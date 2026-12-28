@@ -913,21 +913,264 @@
     document.getElementById('btn-add-bot').onclick = () => socket && socket.emit('room:addBot');
     document.getElementById('btn-start').onclick = () => socket && socket.emit('room:start');
 
+    let cubicLivePick = [];
+    let cardPickedThisMatch = false;
+
+    function renderLiveState(state) {
+      document.getElementById('ui-home').classList.add('hidden');
+      document.getElementById('ui-lobby').classList.toggle('hidden', state.phase !== 'lobby');
+      const box = document.getElementById('ui-action');
+      const hud = document.getElementById('hud-phase');
+
+      if (state.phase === 'lobby') {
+        cardPickedThisMatch = false;
+        box.classList.add('hidden');
+        hud.textContent = 'Lobby · Waiting';
+        document.getElementById('lobby-code').textContent = state.code;
+        document.getElementById('lobby-fz-badge').textContent = state.players.length > 6 ? 'Friend Zone Mafia ON (>6 players)' : 'No Friend Zone Mafia (≤6 players)';
+        const isHost = state.hostId === state.me.id;
+        document.getElementById('lobby-list').innerHTML = state.players.map(p => `
+          <div class="px-3 py-1.5 rounded-lg bg-slate-950/70 text-xs flex justify-between items-center">
+            <span>${esc(p.name)} ${p.isBot ? '<span class="text-indigo-300">(AI)</span>' : ''}</span>
+            <span class="flex items-center gap-2">
+              <span class="text-amber-300">${p.isHost ? 'HOST' : 'Ready'}</span>
+              ${(isHost && p.isBot) ? `<button type="button" data-rm-bot="${p.id}" class="text-rose-400 font-bold">×</button>` : ''}
+            </span>
+          </div>`).join('');
+        document.querySelectorAll('[data-rm-bot]').forEach(b => {
+          b.onclick = () => socket.emit('room:removeBot', { botId: b.dataset.rmBot });
+        });
+        document.getElementById('btn-start').classList.toggle('hidden', !isHost);
+        document.getElementById('btn-add-bot').classList.toggle('hidden', !isHost || state.players.length >= 10);
+        return;
+      }
+
+      if (stealthActive) return; // Don't overwrite active 3D stealth HUD!
+      box.classList.remove('hidden');
+      const me = state.me;
+
+      if (state.phase === 'gameover') {
+        hud.textContent = 'Game Over';
+        box.innerHTML = `
+          <div class="hud p-4 text-center space-y-2">
+            <h2 class="font-noir text-2xl font-extrabold text-amber-200">${state.winner === 'citizen' ? 'Citizens Win!' : 'Mafia Wins!'}</h2>
+            <p class="text-xs text-slate-300">${esc(state.winReason)}</p>
+            <div class="max-h-32 overflow-y-auto text-xs space-y-1 text-left pt-1">
+              ${state.players.map(p => `<div class="flex justify-between"><span>${esc(p.name)}</span><span class="font-bold text-amber-200">${esc(ROLES[p.roleId]?.name || p.roleId)}</span></div>`).join('')}
+            </div>
+            <button id="btn-live-home" type="button" class="btn-gold w-full py-2.5 rounded-xl text-xs">Reload Lobby</button>
+          </div>`;
+        document.getElementById('btn-live-home').onclick = () => location.reload();
+        return;
+      }
+
+      if (!me.alive && !(state.pendingReaction && state.pendingReaction.actorId === me.id)) {
+        hud.textContent = 'Eliminated';
+        box.innerHTML = `<div class="hud p-4 text-center text-xs text-rose-200 font-bold">💀 You are out. Watch the campfire quietly!</div>`;
+        return;
+      }
+
+      if (state.phase === 'cubic') {
+        hud.textContent = 'Cubic Link';
+        if (!state.hasCubicPending) {
+          box.innerHTML = `<div class="hud p-4 text-center text-xs text-slate-300">😴 Sleep while Cubic links two players...</div>`;
+          return;
+        }
+        box.innerHTML = `
+          <div class="hud p-4 space-y-2">
+            <div class="text-xs font-bold text-amber-300 text-center">🔗 Wake Up! Link 2 Players Permanently</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${state.players.map(p => `<button type="button" data-cb="${p.id}" class="py-2 rounded-xl text-xs ${cubicLivePick.includes(p.id) ? 'btn-gold' : 'btn-dark'}">${esc(p.name)}</button>`).join('')}
+            </div>
+            <button id="btn-cb-lock" type="button" ${cubicLivePick.length !== 2 ? 'disabled' : ''} class="btn-gold w-full py-2 rounded-xl text-xs ${cubicLivePick.length !== 2 ? 'opacity-40' : ''}">Lock Link</button>
+          </div>`;
+        box.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => {
+          const id = b.dataset.cb;
+          if (cubicLivePick.includes(id)) cubicLivePick = cubicLivePick.filter(x => x !== id);
+          else if (cubicLivePick.length < 2) cubicLivePick.push(id);
+          else { cubicLivePick.shift(); cubicLivePick.push(id); }
+          renderLiveState(state);
+        });
+        document.getElementById('btn-cb-lock').onclick = () => {
+          socket.emit('action:cubic', { targetIds: cubicLivePick });
+          cubicLivePick = [];
+        };
+        return;
+      }
+
+      if (state.phase === 'reaction' && state.pendingReaction) {
+        hud.textContent = 'Special Role!';
+        if (state.pendingReaction.actorId !== me.id) {
+          box.innerHTML = `<div class="hud p-4 text-center text-xs text-amber-200">⚡ Waiting for special role action...</div>`;
+          return;
+        }
+        const isV = state.pendingReaction.kind === 'vengeful';
+        box.innerHTML = `
+          <div class="mafia-hud p-4 space-y-2">
+            <div class="text-xs font-bold text-amber-300 text-center">${isV ? '⚡ Vengeful: Take One Player Down!' : '👑 Slay: Steal a Living Player’s Card!'}</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${state.players.filter(p => p.alive).map(p => `<button type="button" data-rx="${p.id}" class="btn-red py-2 rounded-xl text-xs">${esc(p.name)}</button>`).join('')}
+            </div>
+          </div>`;
+        box.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => socket.emit('action:reaction', { targetId: b.dataset.rx }));
+        return;
+      }
+
+      if (state.phase === 'night') {
+        hud.textContent = `Night ${state.round}`;
+        if (me.isMafia) {
+          const targets = state.players.filter(p => p.alive && !p.isMafiaAlly);
+          const needKill = me.hasKillVote && !state.nightDone.mafia;
+          const needMute = me.roleId === 'friend_zone' && !state.nightDone.friend_zone;
+          box.innerHTML = `
+            <div class="mafia-hud p-3 space-y-2">
+              <div class="text-xs font-bold text-rose-200 text-center">
+                🔪 Wake Up · ${me.roleId === 'friend_zone' ? 'Friend Zone Mafia' : 'Mafia'}
+                ${me.hasKillVote ? '<span class="text-amber-300"> (Kill Vote Power)</span>' : ''}
+              </div>
+              ${needKill ? `<div class="grid grid-cols-2 gap-1.5">${targets.map(p => `<button type="button" data-mk="${p.id}" class="btn-red py-2 rounded-xl text-xs">Stealth Kill ${esc(p.name)}</button>`).join('')}</div>` : ''}
+              ${needMute ? `<div class="text-[10px] text-violet-200 font-bold text-center">Mute 1 Player Tomorrow:</div><div class="grid grid-cols-2 gap-1.5">${state.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-mz="${p.id}" class="py-2 rounded-xl text-xs font-bold bg-violet-700 text-white">Mute ${esc(p.name)}</button>`).join('')}</div>` : ''}
+              <div class="max-h-20 overflow-y-auto text-[11px] bg-black/40 rounded-xl p-2 space-y-0.5">
+                ${state.mafiaChat.map(m => `<div><strong class="text-rose-300">${esc(m.sender)}:</strong> ${esc(m.text)}</div>`).join('') || '<div class="text-rose-200/50 italic">Private Mafia chat...</div>'}
+              </div>
+              <form id="m-form" class="flex gap-1.5">
+                <input id="m-inp" type="text" maxlength="160" placeholder="Talk to Mafia team..." class="flex-1 rounded-lg bg-black/60 border border-rose-500/40 px-2.5 py-1.5 text-xs text-white" />
+                <button type="submit" class="btn-red px-3 py-1.5 rounded-lg text-xs">Send</button>
+              </form>
+            </div>`;
+          box.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => {
+            socket.emit('action:mafiaTarget', { targetId: b.dataset.mk });
+            startStealthGame(b.dataset.mk);
+          });
+          box.querySelectorAll('[data-mz]').forEach(b => b.onclick = () => socket.emit('action:mute', { targetId: b.dataset.mz }));
+          document.getElementById('m-form').onsubmit = e => {
+            e.preventDefault();
+            const inp = document.getElementById('m-inp');
+            if (inp.value.trim()) socket.emit('chat:mafia', { text: inp.value.trim() });
+            inp.value = '';
+          };
+          return;
+        }
+        if (me.roleId === 'doctor' && !state.nightDone.doctor) {
+          box.innerHTML = `
+            <div class="hud p-3 space-y-2">
+              <div class="text-xs font-bold text-emerald-300 text-center">🩺 Doctor: Save 1 Player (${me.doctorSelfSavesLeft}/3 self-saves)</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${state.players.filter(p => p.alive && (me.doctorSelfSavesLeft > 0 || p.id !== me.id)).map(p => `<button type="button" data-dc="${p.id}" class="py-2 rounded-xl text-xs font-bold bg-emerald-700 text-white">Save ${esc(p.name)}</button>`).join('')}
+              </div>
+            </div>`;
+          box.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => socket.emit('action:doctor', { targetId: b.dataset.dc }));
+          return;
+        }
+        if (me.roleId === 'spiritual_eye' && !state.nightDone.spiritual_eye && me.spiritualPeeksLeft > 0) {
+          box.innerHTML = `
+            <div class="hud p-3 space-y-2">
+              <div class="text-xs font-bold text-indigo-300 text-center">👁️ Spiritual Eye: Check 1 (${me.spiritualPeeksLeft}/4 left)</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${state.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-ey="${p.id}" class="py-2 rounded-xl text-xs font-bold bg-indigo-700 text-white">${esc(p.name)}${p.eyeCard === 'red' ? ' 🟥' : (p.eyeCard === 'green' ? ' 🟩' : '')}</button>`).join('')}
+              </div>
+              <button id="btn-ey-skip" type="button" class="btn-dark w-full py-1.5 rounded-lg text-xs">Skip Tonight</button>
+            </div>`;
+          box.querySelectorAll('[data-ey]').forEach(b => b.onclick = () => socket.emit('action:eye', { targetId: b.dataset.ey }));
+          document.getElementById('btn-ey-skip').onclick = () => socket.emit('action:eye', { skip: true });
+          return;
+        }
+        box.innerHTML = `<div class="hud p-4 text-center text-xs text-sky-200">😴 Sleeping in your cabin... wait for morning!</div>`;
+        return;
+      }
+
+      if (state.phase === 'day') {
+        hud.textContent = `Day ${state.round} · Campfire`;
+        const isHost = state.hostId === me.id;
+        box.innerHTML = `
+          <div class="hud p-3 space-y-2">
+            ${me.isMuted ? '<div class="text-center text-[11px] font-bold text-violet-300 bg-violet-950/70 rounded-lg py-1">🔇 MUTED — Mic &amp; Text Locked</div>' : ''}
+            ${me.spottedMafiaName ? `<div class="text-center text-[11px] font-bold text-amber-300 bg-amber-950/70 rounded-lg py-1">👂 You heard noise and spotted ${esc(me.spottedMafiaName)}!</div>` : ''}
+            <div class="max-h-24 overflow-y-auto space-y-1 text-xs">
+              ${state.dayChat.map(m => `<div><strong class="text-amber-300">${esc(m.sender)}:</strong> ${esc(m.text)}</div>`).join('') || '<div class="text-slate-400 italic">Discuss around the campfire...</div>'}
+            </div>
+            <form id="live-day-form" class="flex gap-1.5">
+              <input id="live-day-inp" type="text" maxlength="160" ${me.isMuted ? 'disabled' : ''} placeholder="${me.isMuted ? 'Muted' : 'Say something...'}" class="flex-1 rounded-xl bg-slate-950 border border-amber-500/30 px-3 py-1.5 text-xs text-white" />
+              <button type="submit" ${me.isMuted ? 'disabled' : ''} class="btn-gold px-3 py-1.5 rounded-xl text-xs">Send</button>
+            </form>
+            ${isHost ? `<button id="btn-live-vote" type="button" class="btn-red w-full py-2 rounded-xl text-xs">Start Voting</button>` : ''}
+          </div>`;
+        document.getElementById('live-day-form').onsubmit = e => {
+          e.preventDefault();
+          const inp = document.getElementById('live-day-inp');
+          if (inp.value.trim()) socket.emit('chat:day', { text: inp.value.trim() });
+          inp.value = '';
+        };
+        const bv = document.getElementById('btn-live-vote');
+        if (bv) bv.onclick = () => socket.emit('action:startVote');
+        return;
+      }
+
+      if (state.phase === 'vote_timmy') {
+        hud.textContent = 'Timmy Clone';
+        if (!state.timmyPending) {
+          box.innerHTML = `<div class="hud p-4 text-center text-xs text-slate-300">Preparing the campfire vote...</div>`;
+          return;
+        }
+        box.innerHTML = `
+          <div class="hud p-4 text-center space-y-2">
+            <div class="text-xs font-bold text-cyan-300">👯 Timmy: Use 1-time Clone (2 Votes)?</div>
+            <div class="flex gap-2">
+              <button id="lt-no" type="button" class="btn-dark flex-1 py-2 rounded-xl text-xs">Save It</button>
+              <button id="lt-yes" type="button" class="btn-gold flex-1 py-2 rounded-xl text-xs">Clone (×2)</button>
+            </div>
+          </div>`;
+        document.getElementById('lt-no').onclick = () => socket.emit('action:timmy', { useClone: false });
+        document.getElementById('lt-yes').onclick = () => socket.emit('action:timmy', { useClone: true });
+        return;
+      }
+
+      if (state.phase === 'vote') {
+        hud.textContent = `Vote ${state.round}`;
+        const myP = state.players.find(p => p.id === me.id);
+        if (myP && myP.voted) {
+          box.innerHTML = `<div class="hud p-4 text-center text-xs text-emerald-300">✓ Vote cast! Waiting for others...</div>`;
+          return;
+        }
+        box.innerHTML = `
+          <div class="hud p-3 space-y-2">
+            <div class="text-xs font-bold text-rose-300 text-center">Vote Someone Out ${me.timmyClonedThisRound ? '(×2 Votes)' : ''} · Tie = Skip</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${state.players.filter(p => p.alive && p.id !== me.id).map(p => `<button type="button" data-lv="${p.id}" class="btn-red py-2 rounded-xl text-xs">${esc(p.name)}</button>`).join('')}
+            </div>
+            <button id="btn-lv-skip" type="button" class="btn-dark w-full py-1.5 rounded-xl text-xs">Skip Vote</button>
+          </div>`;
+        box.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => socket.emit('action:vote', { targetId: b.dataset.lv }));
+        document.getElementById('btn-lv-skip').onclick = () => socket.emit('action:vote', { targetId: 'skip' });
+      }
+    }
+
     if (window.io) {
       socket = window.io();
       document.getElementById('preview-controls').classList.add('hidden');
       socket.on('room:state', (state) => {
         S = { ...S, ...state };
         rebuildVillage();
-        document.getElementById('ui-home').classList.toggle('hidden', state.phase !== 'lobby' && false);
-        document.getElementById('ui-home').classList.add('hidden');
-        document.getElementById('ui-lobby').classList.toggle('hidden', state.phase !== 'lobby');
-        document.getElementById('lobby-code').textContent = state.code;
-        document.getElementById('lobby-fz-badge').textContent = state.players.length > 6 ? 'Friend Zone Mafia ON (>6 players)' : 'No Friend Zone Mafia (≤6 players)';
-        document.getElementById('lobby-list').innerHTML = state.players.map(p => `<div class="px-3 py-1.5 rounded-lg bg-slate-950/70 text-xs flex justify-between"><span>${esc(p.name)} ${p.isBot ? '<span class="text-indigo-300">(AI)</span>' : ''}</span><span class="text-amber-300">${p.isHost ? 'HOST' : 'Ready'}</span></div>`).join('');
-        if (state.phase === 'day') showCampfireDayPreview();
+        renderLiveState(state);
       });
-      socket.on('game:cardPick', () => openCardPick(S.me.roleId));
+      socket.on('game:cardPick', () => {
+        if (!cardPickedThisMatch) {
+          cardPickedThisMatch = true;
+          openCardPick(S.me.roleId);
+        }
+      });
+      socket.on('eye:card', ({ name, card }) => {
+        const isRed = card === 'red';
+        const mb = document.getElementById('modal-box');
+        mb.innerHTML = `
+          <div class="text-5xl">${isRed ? '🟥' : '🟩'}</div>
+          <h3 class="font-noir text-2xl font-bold ${isRed ? 'text-rose-300' : 'text-emerald-300'}">${isRed ? 'RED CARD' : 'GREEN CARD'}</h3>
+          <p class="text-sm font-bold text-white">${esc(name)}</p>
+          <p class="text-xs text-slate-300">${isRed ? 'Bad guy (Mafia team).' : 'Good guy (Citizen).'}</p>
+          <button id="btn-eye-ok" type="button" class="btn-gold w-full py-2.5 rounded-xl text-xs">Close</button>`;
+        document.getElementById('modal').classList.remove('hidden');
+        document.getElementById('btn-eye-ok').onclick = () => document.getElementById('modal').classList.add('hidden');
+      });
       socket.on('narrator:speak', ({ text }) => speakExpressive(text));
       socket.on('bot:speak', ({ text, pitch, rate }) => speakExpressive(text, pitch || 1.05, rate || 1.0));
       socket.on('voice:speaking', ({ playerId, speaking }) => { S.speakingMap[playerId] = speaking; });
