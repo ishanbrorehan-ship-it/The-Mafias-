@@ -1,0 +1,8 @@
+{
+  "appId": "com.themafias.game",
+  "appName": "The Mafias",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  }
+}
